@@ -56,10 +56,13 @@ class Engine(private val path: String) {
         }
     }
 
+    fun analyze(fen: String, moveTimeMs: Int): EngineResult = analyzeRaw("position fen $fen", moveTimeMs)
+
+    /** positionCmd — полная UCI-команда, например "position startpos moves e2e4 e7e5". */
     @Synchronized
-    fun analyze(fen: String, moveTimeMs: Int): EngineResult {
+    fun analyzeRaw(positionCmd: String, moveTimeMs: Int): EngineResult {
         try {
-            send("position fen $fen")
+            send(positionCmd)
             send("go movetime $moveTimeMs")
             var score = ""
             while (true) {

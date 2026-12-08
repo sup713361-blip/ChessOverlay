@@ -68,6 +68,13 @@ class MainActivity : Activity() {
             }
         })
 
+        layout.addView(Button(this).apply {
+            text = "Ручной режим (без доступа к экрану)"
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, ManualActivity::class.java))
+            }
+        })
+
         layout.addView(TextView(this).apply {
             text = "В окне записи экрана выбери «Весь экран». Потом открой Chess.com, начни партию с ботом " +
                 "и нажми ▶ на плавающей панели. Панель можно перетащить за строку статуса — " +

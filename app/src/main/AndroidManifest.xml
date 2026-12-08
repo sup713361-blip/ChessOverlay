@@ -19,6 +19,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ManualActivity"
+            android:exported="false" />
+
         <service
             android:name=".OverlayService"
             android:exported="false"

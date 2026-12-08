@@ -36,6 +36,9 @@ jobs:
           cp stockfish/stockfish-android-arm64-universal app/src/main/jniLibs/arm64-v8a/libstockfish.so
           ls -la app/src/main/jniLibs/arm64-v8a
 
+      - name: Unit tests (chess rules)
+        run: gradle --no-daemon testDebugUnitTest
+
       - name: Build APK
         run: gradle --no-daemon assembleDebug
 
