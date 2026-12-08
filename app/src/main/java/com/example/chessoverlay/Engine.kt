@@ -1,0 +1,87 @@
+package com.example.chessoverlay
+
+import java.io.BufferedReader
+import java.io.BufferedWriter
+import java.io.File
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.util.Locale
+
+class EngineResult(val best: String, val score: String)
+
+/** Stockfish как внешний процесс (бинарник лежит в nativeLibraryDir как libstockfish.so). */
+class Engine(private val path: String) {
+    private var proc: Process? = null
+    private var out: BufferedWriter? = null
+    private var inp: BufferedReader? = null
+
+    fun start(): Boolean {
+        return try {
+            if (!File(path).exists()) return false
+            val p = ProcessBuilder(path).redirectErrorStream(true).start()
+            proc = p
+            out = BufferedWriter(OutputStreamWriter(p.outputStream))
+            inp = BufferedReader(InputStreamReader(p.inputStream))
+            send("uci")
+            if (!waitFor("uciok")) return false
+            val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+            send("setoption name Threads value $threads")
+            send("setoption name Hash value 64")
+            send("isready")
+            waitFor("readyok")
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun send(cmd: String) {
+        out!!.write(cmd)
+        out!!.write("\n")
+        out!!.flush()
+    }
+
+    private fun waitFor(token: String): Boolean {
+        while (true) {
+            val line = inp!!.readLine() ?: return false
+            if (line.startsWith(token)) return true
+        }
+    }
+
+    @Synchronized
+    fun analyze(fen: String, moveTimeMs: Int): EngineResult? {
+        try {
+            send("position fen $fen")
+            send("go movetime $moveTimeMs")
+            var score = ""
+            while (true) {
+                val line = inp!!.readLine() ?: return null
+                if (line.startsWith("info") && " score " in line) {
+                    val t = line.split(" ")
+                    val i = t.indexOf("score")
+                    if (i >= 0 && i + 2 < t.size) {
+                        val v = t[i + 2].toIntOrNull()
+                        if (v != null) {
+                            if (t[i + 1] == "cp") score = String.format(Locale.US, "%+.2f", v / 100.0)
+                            else if (t[i + 1] == "mate") score = "#$v"
+                        }
+                    }
+                } else if (line.startsWith("bestmove")) {
+                    val mv = line.split(" ").getOrNull(1) ?: return null
+                    if (mv.length < 4 || mv == "(none)") return null
+                    return EngineResult(mv, score)
+                }
+            }
+        } catch (e: Exception) {
+            return null
+        }
+    }
+
+    fun stop() {
+        try {
+            send("quit")
+        } catch (_: Exception) {
+        }
+        proc?.destroy()
+        proc = null
+    }
+}
