@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
@@ -23,6 +24,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
@@ -330,6 +332,23 @@ class OverlayService : Service() {
         }
     }
 
+    /** Сохраняет кадр, который видит приложение, в Галерею — для отладки. */
+    private fun saveDebug(frame: Triple<IntArray, Int, Int>) {
+        try {
+            val bmp = Bitmap.createBitmap(frame.second, frame.third, Bitmap.Config.ARGB_8888)
+            bmp.setPixels(frame.first, 0, frame.second, 0, 0, frame.second, frame.third)
+            val cv = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "chess_debug_${System.currentTimeMillis()}.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ChessOverlay")
+            }
+            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) ?: return
+            contentResolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+        } catch (_: Exception) {
+        }
+    }
+
     private fun analyze(fromAuto: Boolean) {
         if (engine == null || recognizer == null) {
             setStatus("Ещё загружается…")
@@ -357,7 +376,12 @@ class OverlayService : Service() {
                 val res = recognizer!!.recognize(frame.first, frame.second, frame.third)
                 if (res == null) {
                     main.post { a.clear() }
-                    setStatus("Доска не найдена")
+                    if (!fromAuto) {
+                        saveDebug(frame)
+                        setStatus("Доска не найдена (кадр ${frame.second}×${frame.third}). Снимок сохранён в Галерее: Pictures/ChessOverlay")
+                    } else {
+                        setStatus("Доска не найдена")
+                    }
                     return@execute
                 }
                 val userWhite = when (sideMode) {
