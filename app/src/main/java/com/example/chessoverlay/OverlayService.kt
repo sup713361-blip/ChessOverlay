@@ -365,22 +365,47 @@ class OverlayService : Service() {
                     2 -> false
                     else -> Chess.detectUserWhite(res.grid)
                 }
-                val fen = Chess.toFen(res.grid, userWhite)
-                if (fen == null) {
+                val whiteToMove = when (res.moverBlack) {
+                    1 -> true
+                    0 -> false
+                    else -> userWhite
+                }
+                if (whiteToMove != userWhite) {
+                    lastFen = null
                     main.post { a.clear() }
-                    setStatus("Позиция не распознана")
+                    setStatus("Ход соперника…")
+                    return@execute
+                }
+                val fen = Chess.toFen(res.grid, userWhite)
+                if (fen == null || !Chess.isPlausible(res.grid, userWhite)) {
+                    main.post { a.clear() }
+                    setStatus("Позиция не распознана, жду…")
                     return@execute
                 }
                 if (fromAuto && fen == lastFen) return@execute
                 lastFen = fen
                 main.post { a.clear() }
                 setStatus("Думаю…")
-                val r = engine!!.analyze(fen, 900)
-                if (r == null) {
-                    setStatus("Нет хода (мат/пат?)")
+                var r = engine!!.analyze(fen, 900)
+                if (r.error != null) {
+                    setStatus("Перезапуск движка…")
+                    engine?.stop()
+                    val e2 = Engine(applicationInfo.nativeLibraryDir + "/libstockfish.so")
+                    if (e2.start()) {
+                        engine = e2
+                        r = e2.analyze(fen, 900)
+                    }
+                }
+                if (r.error != null) {
+                    lastFen = null
+                    setStatus("Сбой Stockfish: ${r.error}")
                     return@execute
                 }
                 val mv = r.best
+                if (mv == null) {
+                    setStatus("Нет ходов (мат/пат)")
+                    return@execute
+                }
                 val f1 = mv[0] - 'a'
                 val r1 = mv[1] - '0'
                 val f2 = mv[2] - 'a'

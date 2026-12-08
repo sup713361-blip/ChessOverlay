@@ -7,7 +7,8 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.util.Locale
 
-class EngineResult(val best: String, val score: String)
+/** best == null && error == null — нет легальных ходов; error != null — сбой движка. */
+class EngineResult(val best: String?, val score: String, val error: String?)
 
 /** Stockfish как внешний процесс (бинарник лежит в nativeLibraryDir как libstockfish.so). */
 class Engine(private val path: String) {
@@ -47,14 +48,22 @@ class Engine(private val path: String) {
         }
     }
 
+    private fun exitInfo(): String {
+        return try {
+            "движок завершился (код ${proc!!.exitValue()})"
+        } catch (e: Exception) {
+            "нет ответа от движка"
+        }
+    }
+
     @Synchronized
-    fun analyze(fen: String, moveTimeMs: Int): EngineResult? {
+    fun analyze(fen: String, moveTimeMs: Int): EngineResult {
         try {
             send("position fen $fen")
             send("go movetime $moveTimeMs")
             var score = ""
             while (true) {
-                val line = inp!!.readLine() ?: return null
+                val line = inp!!.readLine() ?: return EngineResult(null, "", exitInfo())
                 if (line.startsWith("info") && " score " in line) {
                     val t = line.split(" ")
                     val i = t.indexOf("score")
@@ -66,13 +75,15 @@ class Engine(private val path: String) {
                         }
                     }
                 } else if (line.startsWith("bestmove")) {
-                    val mv = line.split(" ").getOrNull(1) ?: return null
-                    if (mv.length < 4 || mv == "(none)") return null
-                    return EngineResult(mv, score)
+                    val mv = line.split(" ").getOrNull(1)
+                    if (mv == null || mv.length < 4 || mv == "(none)" || mv == "0000") {
+                        return EngineResult(null, score, null)
+                    }
+                    return EngineResult(mv, score, null)
                 }
             }
         } catch (e: Exception) {
-            return null
+            return EngineResult(null, "", "${e.javaClass.simpleName}: ${e.message}")
         }
     }
 

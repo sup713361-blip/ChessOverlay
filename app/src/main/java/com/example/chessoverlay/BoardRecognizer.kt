@@ -5,7 +5,8 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /** grid[row][col] — экранные клетки: заглавная = белая фигура, строчная = чёрная, ' ' = пусто. */
-class BoardResult(val x0: Float, val y0: Float, val side: Float, val grid: Array<CharArray>)
+/** moverBlack: 1 — последним ходил чёрный, 0 — белый, -1 — неизвестно (по подсветке последнего хода). */
+class BoardResult(val x0: Float, val y0: Float, val side: Float, val grid: Array<CharArray>, val moverBlack: Int)
 
 private class CellInfo(val darkFrac: Float, val silCount: Int, val blackRatio: Float, val vec: FloatArray)
 
@@ -57,7 +58,58 @@ class BoardRecognizer(ref: Bitmap) {
                 }
             }
         }
-        return BoardResult(rect[0], rect[1], rect[2], grid)
+        var hlTotal = 0
+        var whiteOcc = 0
+        var blackOcc = 0
+        for (r in 0 until 8) {
+            for (c in 0 until 8) {
+                if (isHighlight(px, w, h, rect, r, c)) {
+                    hlTotal++
+                    val ch = grid[r][c]
+                    if (ch.isUpperCase()) whiteOcc++ else if (ch.isLowerCase()) blackOcc++
+                }
+            }
+        }
+        val mover = if (hlTotal >= 2) {
+            if (blackOcc > 0 && whiteOcc == 0) 1 else if (whiteOcc > 0 && blackOcc == 0) 0 else -1
+        } else -1
+        return BoardResult(rect[0], rect[1], rect[2], grid, mover)
+    }
+
+    /** Подсветка последнего хода: цвет фона в углах клетки (там фигур и подписей нет). */
+    private fun isHighlight(px: IntArray, w: Int, h: Int, rect: FloatArray, r: Int, c: Int): Boolean {
+        val s = rect[2] / 8f
+        val xs = Math.round(rect[0] + c * s)
+        val xe = Math.round(rect[0] + (c + 1) * s)
+        val ys = Math.round(rect[1] + r * s)
+        val ye = Math.round(rect[1] + (r + 1) * s)
+        val p = max(3, (s * 0.06f).toInt())
+        val off = max(3, (s * 0.03f).toInt())
+        var sr = 0
+        var sg = 0
+        var sb = 0
+        var n = 0
+        fun acc(x0: Int, y0: Int) {
+            for (y in y0 until y0 + p) {
+                for (x in x0 until x0 + p) {
+                    if (x in 0 until w && y in 0 until h) {
+                        val q = px[y * w + x]
+                        sr += (q shr 16) and 255
+                        sg += (q shr 8) and 255
+                        sb += q and 255
+                        n++
+                    }
+                }
+            }
+        }
+        acc(xe - off - p, ys + off)
+        acc(xs + off, ye - off - p)
+        if (n == 0) return false
+        val ar = sr / n
+        val ag = sg / n
+        val ab = sb / n
+        return (abs(ar - 246) < 22 && abs(ag - 246) < 22 && abs(ab - 131) < 22) ||
+            (abs(ar - 187) < 22 && abs(ag - 203) < 22 && abs(ab - 69) < 22)
     }
 
     private fun classify(v: FloatArray): Char {
