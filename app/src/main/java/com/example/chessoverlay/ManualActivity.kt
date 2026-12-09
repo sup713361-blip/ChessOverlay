@@ -18,6 +18,12 @@ class ManualActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var movesText: TextView
     private lateinit var sideBtn: Button
+    private lateinit var strengthBtn: Button
+
+    // Сила подсказок: null = максимум (как бот), иначе рейтинг «человека»
+    private val levels = listOf<Int?>(1320, 1500, 1700, 1900, 2200, null)
+    private var levelIdx = 1
+    private fun levelLabel() = levels[levelIdx]?.let { "Сила: $it" } ?: "Сила: макс"
 
     private var pos = Position.start()
     private val history = ArrayList<Position>()
@@ -63,6 +69,13 @@ class ManualActivity : Activity() {
             newGame()
         }
         buttons.addView(sideBtn, lp())
+        strengthBtn = btn(levelLabel()) {
+            levelIdx = (levelIdx + 1) % levels.size
+            strengthBtn.text = levelLabel()
+            analysisId++
+            refresh()
+        }
+        buttons.addView(strengthBtn, lp())
 
         movesText = TextView(this).apply {
             setTextColor(0xFFBBBBBB.toInt())
@@ -184,13 +197,17 @@ class ManualActivity : Activity() {
                 runOnUiThread { if (id == analysisId) status.text = "Движок не запущен" }
                 return@execute
             }
-            var r = e.analyzeRaw(cmd, 1200)
+            val elo = levels[levelIdx]
+            e.setStrength(elo)
+            val time = if (elo == null) 1200 else 400
+            var r = e.analyzeRaw(cmd, time)
             if (r.error != null) {
                 e.stop()
                 val e2 = Engine(applicationInfo.nativeLibraryDir + "/libstockfish.so")
                 if (e2.start()) {
                     engine = e2
-                    r = e2.analyzeRaw(cmd, 1200)
+                    e2.setStrength(elo)
+                    r = e2.analyzeRaw(cmd, time)
                 }
             }
             val res = r
@@ -206,7 +223,7 @@ class ManualActivity : Activity() {
                     board.hintTo = (mv[2] - 'a') + (mv[3] - '1') * 8
                     board.invalidate()
                     val promo = if (mv.length > 4) "=" + mv[4].uppercaseChar() else ""
-                    status.text = "Лучший ход: ${mv.substring(0, 2)} → ${mv.substring(2, 4)}$promo   ${res.score}"
+                    status.text = (if (elo == null) "Лучший ход: " else "Ход: ") + "${mv.substring(0, 2)} → ${mv.substring(2, 4)}$promo" + (if (elo == null) "   ${res.score}" else "")
                 }
             }
         }

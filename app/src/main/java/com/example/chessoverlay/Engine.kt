@@ -56,6 +56,22 @@ class Engine(private val path: String) {
         }
     }
 
+    /** elo == null — полная сила; иначе Stockfish играет как человек примерно такого рейтинга (минимум 1320). */
+    @Synchronized
+    fun setStrength(elo: Int?) {
+        try {
+            if (elo == null) {
+                send("setoption name UCI_LimitStrength value false")
+            } else {
+                send("setoption name UCI_LimitStrength value true")
+                send("setoption name UCI_Elo value ${elo.coerceIn(1320, 3190)}")
+            }
+            send("isready")
+            waitFor("readyok")
+        } catch (_: Exception) {
+        }
+    }
+
     fun analyze(fen: String, moveTimeMs: Int): EngineResult = analyzeRaw("position fen $fen", moveTimeMs)
 
     /** positionCmd — полная UCI-команда, например "position startpos moves e2e4 e7e5". */
